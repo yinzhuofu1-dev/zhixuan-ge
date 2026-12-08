@@ -752,6 +752,19 @@
       gap: 6px;
     }
 
+    /* 移动端性能：直接盖在 WebGL 树上的磨砂层（底部 dock / 退出清屏按钮）每帧都要对动画中的画布做模糊，
+       是手机卡顿的大头。移动端去掉模糊、改用不透明底色，视觉几乎不变，合成开销大幅下降。
+       注意顶栏 / 标签 / 玻璃卡片仍保留磨砂：它们的底色很透（--panel-bg 只有 7.5% 白），去掉模糊会发虚。 */
+    @media (pointer: coarse), (max-width: 767px) {
+      .tree-dock,
+      .exit-fullscreen-btn {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .tree-dock { background: rgba(16, 25, 31, 0.92); }
+      .exit-fullscreen-btn { background: rgba(16, 25, 31, 0.9); }
+    }
+
     /* 轻提示 Toast */
     .toast-tip {
       position: fixed;
@@ -3107,6 +3120,14 @@ void main() {
       document.body.classList.toggle("tree-fullscreen", on);
       if (on) setTreeEditorOpen(false);
       requestAnimationFrame(() => { if (treeEngine) treeEngine.resize(); });
+      // 移动端退出清屏时，视口高度（dvh / 地址栏收起）会晚 200-300ms 才稳定，
+      // 单次 resize 可能取到旧尺寸，画布被清空后又迟迟不重绘，就会黑屏一段时间。
+      // 300ms 后再补一次 resize 并强制重绘一次，确保布局稳定后树立刻画回来。
+      setTimeout(() => {
+        if (!treeEngine) return;
+        try { treeEngine.resize(); } catch (e) {}
+        try { if (typeof treeEngine.render === "function") treeEngine.render(); } catch (e) {}
+      }, 300);
     }
 
     document.getElementById("treeFullscreenBtn").addEventListener("click", () => setFullscreenMode(true));
